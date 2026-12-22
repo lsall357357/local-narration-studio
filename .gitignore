@@ -23,3 +23,9 @@ report.json
 spoken.txt
 transcript.json
 differences.json
+*.timeline.json
+*.srt
+*.vtt
+display.txt
+pronunciation.json
+lexicon.json

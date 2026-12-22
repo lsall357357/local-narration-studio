@@ -81,12 +81,18 @@ class Files(unittest.TestCase):
         )
         e = engine.Engine(self.root, {})
         e.ff = "ffmpeg"
+
+        def master(ff, raw, folder, speed, retake):
+            name = f"voice-{speed:.8g}x"
+            tone(folder / (name + ".wav"))
+            return {name + ext: dict(sha256="0" * 64, seconds=1.0) for ext in (".wav", ".mp3")}
+
         job = {}
         with (
             patch.object(e, "inspect"),
             patch.object(e, "synthesize") as make,
             patch.object(audio, "inspect_audio"),
-            patch.object(audio, "master") as render,
+            patch.object(audio, "master", side_effect=master) as render,
         ):
             studio.speak(e, studio.BUILTINS["zh"].copy(), args, job)
         make.assert_called_once()

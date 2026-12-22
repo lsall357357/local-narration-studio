@@ -1,6 +1,5 @@
 """Whole-file mastering, sample-preserving retakes and content checks."""
 
-import difflib
 import json
 import math
 import re
@@ -9,6 +8,7 @@ import wave
 from pathlib import Path
 
 from engine import digest, run
+from speech import differences as differences
 
 
 def ffmpeg(ff, *args):
@@ -112,22 +112,7 @@ def master(ff, raw, out, speed, retake=None):
     return result
 
 
-def differences(expected, actual):
-    def normalize(s):
-        return re.sub(r"[\W_]+", "", s.casefold())
-
-    a, b = normalize(expected), normalize(actual)
-    if not a:
-        raise ValueError("No spoken words in the script")
-    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    return [
-        dict(kind=op, offset=i, expected=a[i:j], heard=b[k:end])
-        for op, i, j, k, end in matcher.get_opcodes()
-        if op != "equal"
-    ]
-
-
-def check_text(ff, audio, script, transcript, config, out, offline):
+def transcript_doc(ff, audio, transcript, config, out, offline):
     if transcript:
         doc = json.loads(transcript.read_text(encoding="utf-8-sig"))
     else:
@@ -150,9 +135,14 @@ def check_text(ff, audio, script, transcript, config, out, offline):
             )
         finally:
             mono.unlink(missing_ok=True)
-        doc = json.loads((out / "transcript.json").read_text(encoding="utf-8"))
-    diffs = differences(script, doc["text"])
-    (out / "differences.json").write_text(
-        json.dumps(diffs, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    return len(diffs)
+        path = out / "transcript.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["audio_sha256"] = digest(audio)
+        path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    if not isinstance(doc, dict):
+        raise ValueError("Expected a transcription object")
+    if "audio_sha256" in doc and doc["audio_sha256"] != digest(audio):
+        raise ValueError("Transcript is from a different recording")
+    if not isinstance(doc.get("text"), str):
+        raise ValueError("Transcript requires a text string")
+    return doc

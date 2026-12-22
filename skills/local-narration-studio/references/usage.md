@@ -34,7 +34,7 @@ A reference should contain one consenting speaker in a clean 1–60 second recor
 
 `raw.wav` is the unprocessed take. Each 0.5–2× export starts from that raw take, with a single whole-file tempo adjustment and a loudness target of −16 LUFS / −1.5 dBTP. Standard output is mono PCM16 at 48 kHz plus a 192 kbps MP3 preview. Explicit speeds override the preset. Chinese CPM counts Han characters only. For mixed text, prefer an explicit speed.
 
-A retake requires mono or stereo PCM16 WAV, one speed and a half-open interval in seconds. Only the replacement is mastered. The new WAV retains the original channel count, rate and all PCM samples outside the cut. MP3 is lossy. Check `shift_seconds` before reusing subtitles or scene timing. Choose quiet boundaries and listen across both cuts. No crossfade or forced stretch is applied.
+A retake requires mono or stereo PCM16 WAV, one speed and a half-open interval in seconds. Only the replacement is mastered. The new WAV retains the original channel count, rate and all PCM samples outside the cut. MP3 is lossy. Review the updated cues and `shift_seconds` before reusing subtitles or scene timing. Choose quiet boundaries and listen across both cuts. No crossfade or forced stretch is applied.
 
 ## Verification
 
@@ -70,3 +70,19 @@ The home is `~/.config/local-narration-studio`, overridable by `NARRATION_HOME` 
 - Optional top-level keys include absolute `yovoice` and `ffmpeg` executable paths, `source`, `data_dir` and `model_dirs` (a model-ID-to-data-directory map taking priority). By default, the skill uses its home’s `data` directory. With the standard home and no local data yet it reuses an existing `~/.yovoice/yovoice.db`. Point to the actual yovoice data root when reusing another installation.
 - Optional `asr_python` takes a command array such as `["/absolute/path/to/asr/bin/python"]`. `asr_model` defaults to `base`. `asr_prompt` can supply a short language or terminology hint. Do not pass the full script as a hint.
 - Local output and yovoice history can contain text, recordings and voice references. Keep both outside source control. The skill does not require a cloud TTS key.
+
+## Timelines and listening
+
+```sh
+python3 "$S" preflight --text narration.txt
+python3 "$S" --offline speak --voice zh --text narration.txt --transcribe --out timed
+python3 "$S" --offline check --audio final.wav --text narration.txt --transcript transcript.json --clips --out checked
+python3 "$S" speak --text pickup.txt --replace timed/voice-1x.wav --cue c0002 --out revised
+```
+
+- Preflight needs no models. Review context, numbers, names, Latin terms and known Chinese polyphones. A private top-level `"lexicon": {"API":"A P I"}` in config persists confirmed substitutions. Per-run `--lexicon` overrides matching keys. Synthesis keeps `display.txt` and `spoken.txt` separate. With `check`, use `--use-saved` or `--lexicon` to apply rules to new display text. A recognized prior script can reuse its spoken form.
+- `check --text` alone makes a planning timeline. Supply a transcript from the same recording or use `--transcribe` for comparison. With synthesis, `--transcribe` runs on each mastered take, or just the pickup on a retake. Differences in a pickup's ASR folder use pickup time. Full-file checks use master time. New local transcripts carry an audio fingerprint. A different master invalidates them. Older text-only transcripts can still compare content.
+- `differences.json` distinguishes possible homophones, simple number formatting, numeric risks, suspected ASR repetition with collapsed word times and other changes. Keep every finding until reviewed. An identical transcript cannot prove tone or pronunciation. `check --clips` saves context around flagged polyphonic phrases. A timeline's `listen` items provide other suggested listening ranges.
+- Each WAV/MP3 pair shares `<stem>.timeline.json` and `<stem>.srt`. Times use decoded seconds from audio start. The WAV is the editing master. In `check` these files go in the new output directory. Keep the sidecar with its master or supply its explicit path to downstream tools.
+- JSON `schema` is `narration-timeline/v1`. `media` maps local audio basenames to SHA-256. `duration` is in seconds. Ordered, nonoverlapping `cues` have unique `id`, half-open `start` and `end`, display `text`, `spoken` and `timing`. `asr` means matching word boundaries from transcription, `estimated` uses text proportions and available PCM pauses, `verified` is reserved for externally checked boundaries. The SRT is a draft. Review timings, line lengths and reading speed in the cut.
+- A retake inherits the previous speed unless explicitly overridden. It automatically reads the original WAV's companion or accepts `--timeline FILE`. `--cue` requires measured boundaries. For a full-cue replacement, `edit` records `parent_sha256`, `start`, `old_end`, `new_end`, `shift_seconds` and replaced IDs. Only the new export gets updated cues. If a cut crosses a cue or lacks usable history, `complete` is false and no full SRT is fabricated. Run a full `check` on the revised WAV with its complete revised script.

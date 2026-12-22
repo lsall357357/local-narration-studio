@@ -8,10 +8,13 @@ import re
 import sys
 import wave
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 import audio
+import timeline
 from engine import KOKORO, QWEN, SIZES, VOX, Engine, digest
+from speech import flag_collapsed_repeats, locate, norm, risks
 
 BUILTINS = {
     "zh": {"model": KOKORO, "speaker": "zf_xiaobei"},
@@ -72,16 +75,22 @@ def read_script(path):
     return text
 
 
-def pronunciation(text, lexicon):
-    if not lexicon:
+def pronunciation(text, lexicon, saved=None):
+    if not lexicon and not saved:
         return text
-    mapping = read_json(lexicon)
+    mapping = read_json(lexicon) if lexicon else saved
     if (
         not isinstance(mapping, dict)
         or not mapping
         or not all(k and isinstance(v, str) and v.strip() for k, v in mapping.items())
     ):
         raise ValueError("Use a nonempty JSON object of spoken substitutions")
+    if lexicon and saved:
+        if not isinstance(saved, dict) or not all(
+            k and isinstance(v, str) and v.strip() for k, v in saved.items()
+        ):
+            raise ValueError("Invalid private lexicon")
+        mapping = {**saved, **mapping}
     pattern = "|".join(map(re.escape, sorted(mapping, key=len, reverse=True)))
     return re.sub(pattern, lambda m: mapping[m.group()], text)
 
@@ -114,7 +123,9 @@ def synthesize(engine, p, out, spoken):
 
 def speak(engine, p, args, job):
     text = read_script(args.text)
-    spoken = pronunciation(text, args.lexicon)
+    spoken = pronunciation(text, args.lexicon, engine.config.get("lexicon"))
+    write_json(args.out / "pronunciation.json", risks(text))
+    (args.out / "display.txt").write_text(text + "\n", encoding="utf-8")
     if args.style is not None:
         if p["model"] != VOX:
             raise ValueError("--style requires VoxCPM2")
@@ -124,6 +135,24 @@ def speak(engine, p, args, job):
     speeds = args.speed or [p.get("speed", 1)]
     validate_speed(speeds)
     retake = None
+    previous = None
+    if args.replace:
+        try:
+            previous = timeline.read_source(args.replace, args.timeline)
+        except (ValueError, KeyError, AttributeError, TypeError) as exc:
+            if args.timeline or args.cue:
+                raise ValueError("Invalid retake timeline") from exc
+            job["ignored_timeline"] = "stale or invalid"
+    elif args.timeline or args.cue:
+        raise ValueError("Use --replace with --timeline or --cue")
+    if previous and previous.get("speed") is not None and not args.speed:
+        speeds = [float(previous["speed"])]
+        validate_speed(speeds)
+    if args.cue:
+        chosen = next((c for c in (previous or {}).get("cues", []) if c["id"] == args.cue), None)
+        if not chosen or chosen["timing"] not in ("asr", "verified"):
+            raise ValueError("Cue needs speech boundaries. Listen and use an explicit --interval")
+        args.interval = (chosen["start"], chosen["end"])
     if args.replace or args.interval:
         if not args.replace or not args.interval or len(speeds) != 1:
             raise ValueError("Use --replace ORIGINAL.wav --interval START END with a single speed")
@@ -141,7 +170,7 @@ def speak(engine, p, args, job):
     raw = synthesize(engine, p, args.out, spoken)
     job["spoken_sha256"] = digest(args.out / "spoken.txt")
     job["raw"] = audio.inspect_audio(engine.ff, raw)
-    if not args.speed and p.get("cpm"):
+    if not args.speed and p.get("cpm") and (previous or {}).get("speed") is None:
         count = len(re.findall(r"[\u3400-\u9fff]", spoken))
         if not count or p["cpm"] <= 0:
             raise ValueError(
@@ -152,14 +181,51 @@ def speak(engine, p, args, job):
         validate_speed(speeds)
     job["exports"] = []
     for speed in speeds:
-        job["exports"].append(audio.master(engine.ff, raw, args.out, speed, retake))
+        info = audio.master(engine.ff, raw, args.out, speed, retake)
+        job["exports"].append(info)
+        stem = f"voice-{speed:.8g}x"
+        master = args.out / (stem + ".wav")
+        wav = args.out / "replacement.wav" if retake else master
+        duration = info[master.name]["seconds"]
+        seconds = audio.inspect_audio(engine.ff, wav)["seconds"] if retake else duration
+        transcript = None
+        if args.transcribe:
+            review = args.out / (stem + "-asr")
+            review.mkdir()
+            transcript = audio.transcript_doc(
+                engine.ff, wav, None, engine.config, review, engine.offline
+            )
+        cues = timeline.build(text, spoken, wav, seconds, transcript)
+        if transcript:
+            info.update(compare(review, spoken, transcript, cues))
+        edit = None
+        if retake:
+            cues, edit = timeline.retime(previous, cues, info["retake"], audio.wav_info(master)[0])
+        info.update(
+            timeline.export(
+                args.out / stem,
+                {stem + ext: info[stem + ext]["sha256"] for ext in (".wav", ".mp3")},
+                duration,
+                cues,
+                speed=speed,
+                edit=edit,
+            )
+        )
+
+
+def compare(folder, spoken, transcript, cues):
+    rows = audio.differences(spoken, transcript["text"])
+    locate(rows, cues)
+    flag_collapsed_repeats(rows, transcript)
+    write_json(folder / "differences.json", rows)
+    return dict(differences=len(rows), review_counts=dict(Counter(x["review"] for x in rows)))
 
 
 def check(engine, args, job):
-    if (args.transcript or args.transcribe) and not args.text:
+    if (
+        args.transcript or args.transcribe or args.clips or args.lexicon or args.use_saved
+    ) and not args.text:
         raise ValueError("Provide --text for comparison")
-    if args.text and not (args.transcript or args.transcribe):
-        raise ValueError("Choose --transcript FILE or --transcribe")
     ff = engine.tool("ffmpeg", True)
     if not ff:
         raise ValueError("Install FFmpeg first")
@@ -167,14 +233,77 @@ def check(engine, args, job):
     job["audio"] = info
     if args.text:
         job["script_sha256"] = digest(args.text)
-        job["differences"] = audio.check_text(
-            ff,
-            args.audio,
-            read_script(args.text),
-            args.transcript,
-            engine.config,
-            args.out,
-            engine.offline,
+        text = read_script(args.text)
+        spoken = (
+            pronunciation(text, args.lexicon, engine.config.get("lexicon"))
+            if args.lexicon or args.use_saved
+            else text
+        )
+        transcript = None
+        if args.transcript or args.transcribe:
+            transcript = audio.transcript_doc(
+                ff, args.audio, args.transcript, engine.config, args.out, engine.offline
+            )
+        prior = None
+        try:
+            prior = timeline.read_source(args.audio)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            job["ignored_timeline"] = "stale or invalid"
+        lines = None
+        if prior and prior["complete"] and not args.lexicon and not args.use_saved:
+            prev_spoken = "".join(c["spoken"] for c in prior["cues"])
+            display = "".join(c["text"] for c in prior["cues"])
+            if norm(text) in (norm(display), norm(prev_spoken)):
+                text, spoken = display, prev_spoken
+                lines = prior["cues"]
+            else:
+                prior = None
+        if lines and not transcript:
+            cues = lines
+        else:
+            cues = timeline.build(
+                text, spoken, args.audio, info["seconds"], transcript, lines=lines
+            )
+        if transcript:
+            job.update(compare(args.out, spoken, transcript, cues))
+        if args.clips:
+            # File names are generated internally, never taken from a supplied cue ID.
+            clips = []
+            for i, c in enumerate(cues, 1):
+                if not any(r["kind"] == "pronunciation" for r in risks(c["text"])):
+                    continue
+                clip = f"listen-{i:04}.wav"
+                start = max(0, c["start"] - 0.35)
+                end = min(info["seconds"], c["end"] + 0.35)
+                audio.ffmpeg(
+                    ff,
+                    "-ss",
+                    start,
+                    "-i",
+                    args.audio,
+                    "-t",
+                    end - start,
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "24000",
+                    "-c:a",
+                    "pcm_s16le",
+                    args.out / clip,
+                )
+                clips.append(
+                    dict(cue_id=c["id"], file=clip, start=start, end=end, timing=c["timing"])
+                )
+            job["clips"] = clips
+        job.update(
+            timeline.export(
+                args.out / args.audio.stem,
+                {args.audio.name: info["sha256"]},
+                info["seconds"],
+                cues,
+                speed=(prior or {}).get("speed"),
+                edit=(prior or {}).get("edit"),
+            )
         )
     if digest(args.audio) != info["sha256"]:
         raise RuntimeError("Audio changed during inspection")
@@ -193,6 +322,9 @@ def parser():
     top.add_argument("--source", choices=("modelscope", "huggingface", "mirror"))
     sub = top.add_subparsers(dest="action", required=True)
     sub.add_parser("voices", help="List configured names and model IDs")
+    risk = sub.add_parser("preflight", help="Review pronunciation risks locally without synthesis")
+    risk.add_argument("--text", type=Path, required=True)
+    risk.add_argument("--lexicon", type=Path)
     for name in ("doctor", "prepare", "speak"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--voice")
@@ -210,13 +342,24 @@ def parser():
             cmd.add_argument("--lexicon", type=Path)
             cmd.add_argument("--style")
             cmd.add_argument("--replace", type=Path, help="PCM16 master to patch")
-            cmd.add_argument("--interval", nargs=2, type=float, metavar=("START", "END"))
+            cmd.add_argument("--timeline", type=Path)
+            cmd.add_argument(
+                "--transcribe", action="store_true", help="Align each output with local Whisper"
+            )
+            cut = cmd.add_mutually_exclusive_group()
+            cut.add_argument("--cue", help="Replace a measured cue by ID")
+            cut.add_argument("--interval", nargs=2, type=float, metavar=("START", "END"))
     cmd = sub.add_parser(
         "check", help="Read-only input audio check, optional transcript comparison"
     )
     cmd.add_argument("--audio", required=True, type=Path)
     cmd.add_argument("--text", type=Path)
     cmd.add_argument("--out", type=Path, required=True)
+    cmd.add_argument("--lexicon", type=Path)
+    cmd.add_argument(
+        "--use-saved", action="store_true", help="Apply configured lexicon to check text"
+    )
+    cmd.add_argument("--clips", action="store_true", help="Export short polyphone review clips")
     group = cmd.add_mutually_exclusive_group()
     group.add_argument("--transcript", type=Path, help="Local Whisper JSON")
     group.add_argument("--transcribe", action="store_true", help="Run optional local Whisper")
@@ -231,6 +374,18 @@ def main():
     if args.source:
         config["source"] = args.source
     engine = Engine(home, config, args.offline)
+    if args.action == "preflight":
+        text = read_script(args.text)
+        print(
+            json.dumps(
+                dict(
+                    listen=risks(text),
+                    spoken=pronunciation(text, args.lexicon, config.get("lexicon")),
+                ),
+                ensure_ascii=False,
+            )
+        )
+        return 0
     if args.action == "voices":
         voices = {**BUILTINS, **config.get("voices", {})}
         print(

@@ -2,7 +2,7 @@
 
 **Offline text-to-speech (TTS) and voiceover for Codex and AI agents.** Generate narration, reuse a voice, replace one passage without changing the surrounding WAV samples and compare the result against the script. Runs locally after setup. No cloud TTS API key.
 
-给视频、播客和长文做本地配音。首次使用会先检查环境，按需下载缺少的引擎和模型。支持中文和英文内置音色、授权声音克隆、整稿或分段合成、多倍速导出、局部重配和转写核对。
+给视频、播客和长文做本地配音。首次使用会先检查环境，按需下载缺少的引擎和模型。支持中文和英文内置音色、授权声音克隆、整稿或分段合成、多倍速导出、局部重配和转写核对。合成前可标出中文多音字和数字，核听时可直接截取易读错的短句。
 
 ## Quick start · 快速开始
 
@@ -44,6 +44,12 @@ Use $skill-installer to install https://github.com/lsall357357/local-narration-s
 **新机器无需提前下载所有模型。** 未指定音色时使用内置中文音色。首次下载需要联网，默认模型源为 ModelScope，可用 `--source huggingface` 切换。执行 `prepare` 可提前安装，执行 `--offline doctor --verify` 可核对已有模型。若只检查成品录音，无须安装合成模型。文稿、参考音、生成历史和输出保留在本机，请妥善保管。
 
 Managed builds target Apple Silicon macOS, Linux x86-64 with glibc and Windows x64. First-run synthesis was exercised on Apple Silicon macOS. Windows users can run `py -3 skills/local-narration-studio/scripts/studio.py --help`. See [commands and private configuration](skills/local-narration-studio/references/usage.md) for setup, download sources, optional Whisper, troubleshooting and retakes.
+
+## Captions and timing · 配音时间轴
+
+Each speed produces an SRT draft and an optional JSON handoff for editors and agents. Full-cue pickups preserve unaffected IDs and move later captions by the measured change in duration. Use local Whisper word times when available. Estimated boundaries are labelled.
+
+单独安装即可使用。每个语速的 WAV 和 MP3 都有对应的时间轴。与 [Video Sync QA](https://github.com/lsall357357/video-sync-qa) 配合时，AI 可直接核对成片与原声、字幕和原文。录音、转写、个人读音词典留在本机。详见[时间轴与局部重配](skills/local-narration-studio/references/usage.md#timelines-and-listening)。
 
 ## Development
 
