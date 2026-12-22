@@ -1,0 +1,15 @@
+# local-narration-studio · 本地配音助手
+
+> Offline voiceover, voice cloning, pronunciation review and retakes with timed captions.
+
+## Install
+
+- [Agent installation and verification](https://raw.githubusercontent.com/lsall357357/local-narration-studio/main/AGENTS.md)
+- [Skill instructions](https://raw.githubusercontent.com/lsall357357/local-narration-studio/main/skills/local-narration-studio/SKILL.md)
+- [Download standalone skill ZIP](https://github.com/lsall357357/local-narration-studio/releases/latest/download/local-narration-studio.zip)
+
+## Reference
+
+- [Commands and requirements](https://raw.githubusercontent.com/lsall357357/local-narration-studio/main/skills/local-narration-studio/references/usage.md)
+- [README](https://raw.githubusercontent.com/lsall357357/local-narration-studio/main/README.md)
+- [License](https://raw.githubusercontent.com/lsall357357/local-narration-studio/main/LICENSE)

@@ -4,6 +4,22 @@
 
 给视频、播客和长文做本地配音。首次使用会先检查环境，按需下载缺少的引擎和模型。支持中文和英文内置音色、授权声音克隆、整稿或分段合成、多倍速导出、局部重配和转写核对。合成前可标出中文多音字和数字，核听时可直接截取易读错的短句。
 
+**[下载技能 ZIP](https://github.com/lsall357357/local-narration-studio/releases/latest/download/local-narration-studio.zip)**　·　[配套技能 · 视频音画同步与成片验收](https://github.com/lsall357357/video-sync-qa)　·　[Agent 安装说明](AGENTS.md)
+
+## 安装 Skill · Install
+
+有 Node.js 时，在目标项目目录运行以下命令，选择使用的 Agent。
+
+```sh
+npx skills add lsall357357/local-narration-studio --skill local-narration-studio
+```
+
+**豆包 / WorkBuddy 对话安装**　可复制下面这句话给支持安装本地技能的助手。
+
+> 请从 https://github.com/lsall357357/local-narration-studio/tree/main/skills/local-narration-studio 安装 本地配音助手（local-narration-studio），检查运行环境并告诉我是否可用。如果当前环境无法直接安装，请给我技能 ZIP 下载地址和手动导入步骤。
+
+**手动导入**　支持上传技能的客户端可使用上方 ZIP，包内根目录含 `SKILL.md`。仅支持解压安装时，将内容解压到技能目录下名为 `local-narration-studio` 的子文件夹。运行时需允许执行本地脚本。合成需要 Python 3.9+。首次使用按需下载配音引擎和模型，ZIP 不含音色或模型。
+
 ## Quick start · 快速开始
 
 With Python 3.9+ and Git, run from the repository root after cloning. No Python packages are required for synthesis.
