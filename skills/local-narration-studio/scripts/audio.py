@@ -79,7 +79,7 @@ def splice(original, replacement, target, start, end):
     )
 
 
-def master(ff, raw, out, speed, retake=None):
+def master(ff, raw, out, speed, retake=None, adjust=None):
     if not math.isfinite(speed) or not 0.5 <= speed <= 2:
         raise ValueError("Speed outside 0.5–2.0. Specify a suitable speed explicitly.")
     name = f"voice-{speed:.8g}x"
@@ -104,6 +104,8 @@ def master(ff, raw, out, speed, retake=None):
         section,
     )
     result = {"speed": speed}
+    if adjust:
+        result["pacing"] = adjust(section)
     if retake:
         result["retake"] = splice(retake[0], section, final, *retake[1:])
     ffmpeg(ff, "-i", final, "-b:a", "192k", mp3)

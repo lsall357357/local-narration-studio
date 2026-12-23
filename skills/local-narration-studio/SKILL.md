@@ -1,6 +1,6 @@
 ---
 name: local-narration-studio
-description: Local offline text-to-speech (TTS) and voiceover for scripts, videos and podcasts. Install missing yovoice models, reuse authorized voice references, regenerate sections, export WAV/MP3 at several speeds or compare narration to text. 用于本地配音、旁白、朗读、声音克隆、分段重配、中文多音字核听、配音时间轴、配音模型安装与录音核对。
+description: Local offline text-to-speech (TTS) and voiceover for scripts, videos and podcasts. Install missing yovoice models, reuse authorized voice references, regenerate sections, export WAV/MP3 at several speeds or compare narration to text. 用于本地配音、旁白、朗读、声音克隆、语速与句间停顿调整、分段重配、中文多音字核听、配音时间轴、配音模型安装与录音核对。
 ---
 
 # Local Narration Studio
@@ -11,8 +11,15 @@ Use Python 3.9+ with the absolute path to `scripts/studio.py` in this skill. Run
 
 - For inspection or setup only, run `voices`, `doctor [--voice NAME]` or `prepare [--model ID]` as requested. Doctor exits 1 if components are missing. It does not download. Setup alone does not authorize generating speech.
 - For a new narration, respect the user's choice and project voice defaults. Run `voices` to see local names. Keep an unknown named voice unresolved until its identity is clear. Fresh installs default to Kokoro Chinese (`zh`), with `en` for English. Use only authorized reference audio.
-- For an already edited or sped-up recording, use `check`. Preserve the supplied master. Do not resynthesize, normalize or apply the preset speed again.
+- For an already edited or sped-up recording, use `check` for inspection. Only when asked to change the pauses of an existing dry WAV use `repace`. Preserve the supplied master. Do not resynthesize, normalize or apply the preset speed again.
 - For a retake, obtain exact cut points from the audio or the user. Use the replacement text alone. See [commands](references/usage.md) for PCM requirements, speed, retakes, machine transcription and private configuration.
+
+## Choose pacing
+
+- For a named voice read `preferences --voice NAME`. Respect the current request, then the project and saved voice settings. When `first_use` is true and `configured` is false, briefly offer natural, relaxed or compact delivery and mention that sentence gaps can change independently. Continue with the natural default unless a choice is essential. Do not repeat the prompt on routine jobs.
+- “Speak faster” changes `--speed`. “Keep my speed but shorten long pauses” uses `--pause-mode limit --sentence-ms MS`. For a specific silence length use `target`. “Tighter overall” can use `--pace compact`. Use `--opening-sentences N` only for a requested fast opening with a configured opening duration. Preserve deliberate beats, punchlines, transitions and reading holds with `--protect`. See [pacing controls](references/usage.md#pacing).
+- Keep overrides temporary unless asked to remember them. Persist only the agreed settings with `preferences --voice NAME ... --save`. Never write private settings into the installed skill or project repository.
+- Inspect `pacing.changes`, `unresolved`, `protected` and any warning before reporting success. Review the joins. Do not describe unlocated gaps as adjusted. Use the new WAV and matching timeline before rendering scenes. Avoid applying pacing twice.
 
 ## Synthesize
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "Local Narration Studio"
-  short_description: "本地配音、音色复用、局部重配、旁白核对与多速音频导出"
+  short_description: "本地配音、音色复用、语速和句间停顿调整、局部重配与旁白核对"
   default_prompt: "用 $local-narration-studio 检查本地配音环境并为这份稿件生成旁白。"

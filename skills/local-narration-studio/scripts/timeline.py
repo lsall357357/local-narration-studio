@@ -88,7 +88,7 @@ def anchors(text, transcript, duration):
     )
 
 
-def build(display, spoken, wav, duration, transcript=None, lines=None):
+def build(display, spoken, wav, duration, transcript=None, lines=None, changes=()):
     shown, said = phrases(display), phrases(spoken)
     if lines:
         shown, said = zip(*[(c["text"], c["spoken"]) for c in lines])
@@ -108,6 +108,11 @@ def build(display, spoken, wav, duration, transcript=None, lines=None):
         a, b = ends.get(pos - 1), starts.get(pos)
         if a is not None and b is not None:
             boundaries[i] = (a + b) / 2
+    for change in changes:
+        if change["offset"] in points[1:-1]:
+            boundaries.setdefault(
+                points.index(change["offset"]), (change["new_start"] + change["new_end"]) / 2
+            )
     pinned = sorted(boundaries)
     for lft, rgt in zip(pinned, pinned[1:]):
         a, b = boundaries[lft], boundaries[rgt]

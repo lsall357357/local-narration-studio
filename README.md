@@ -46,6 +46,16 @@ Use $skill-installer to install https://github.com/lsall357357/local-narration-s
 
 > Check this recording against my script. Keep the edited audio unchanged and flag likely omissions.
 
+## 语速和句间停顿 · Pacing
+
+可以单独调整说话速度和停顿。默认保留自然节奏。需要更紧凑时，只缩短过长的句间空白，或者分别指定句间和段间的停顿时长。已有干声也能直接调整，保留原文件，更新 WAV、MP3、SRT 和时间轴。
+
+> 语速不变，句间超过 0.4 秒的停顿缩到 0.4 秒，转折处留白。以后这个音色都按这个习惯来。
+
+> 开头两句节奏紧一点，后面恢复正常。只改这一次。
+
+Use `preferences` to preview or remember per-voice choices locally. Use `speak` for a new take or `repace` for an existing PCM16 WAV. Silence detection skips ambiguous gaps. Local word timestamps improve coverage. See [pacing modes and examples](skills/local-narration-studio/references/usage.md#pacing).
+
 ### What runs locally · 工作方式
 
 | Task | Behavior |

@@ -36,6 +36,25 @@ A reference should contain one consenting speaker in a clean 1–60 second recor
 
 A retake requires mono or stereo PCM16 WAV, one speed and a half-open interval in seconds. Only the replacement is mastered. The new WAV retains the original channel count, rate and all PCM samples outside the cut. MP3 is lossy. Review the updated cues and `shift_seconds` before reusing subtitles or scene timing. Choose quiet boundaries and listen across both cuts. No crossfade or forced stretch is applied.
 
+## Pacing
+
+```sh
+python3 "$S" preferences --voice zh
+python3 "$S" speak --voice zh --pace compact --text narration.txt --out compact
+python3 "$S" speak --voice zh --speed 1.05 --pause-mode limit --sentence-ms 380 --paragraph-ms 600 --text narration.txt --out voiced
+python3 "$S" repace --audio voiced/voice-1.05x.wav --text narration.txt --pause-mode target --sentence-ms 400 --protect 2 5 --out adjusted
+python3 "$S" preferences --voice zh --sentence-ms 380 --opening-ms 270 --pause-mode limit --save
+```
+
+Use the final command only for confirmed persistent changes. Without `--save`, preferences previews the effective settings. It never needs the synthesis model. After the first successful synthesis, an empty `.pacing-used` marker in the private home suppresses repeat setup prompts. Save a single speed or leave the existing speed or Chinese CPM alone. Saving an explicit speed replaces CPM for that voice. The voice selection itself does not change the global default.
+
+- `--pause-mode natural` leaves pauses at the mastered tempo. `limit` shortens only longer silences. `target` can also lengthen detected gaps. Set final milliseconds (80–3000) independently of tempo. A duration alone enables limit mode for an otherwise natural voice. Sentence duration also applies across blank lines unless a paragraph duration is given. A paragraph-only setting leaves ordinary sentences alone.
+- Built-in `--pace natural` keeps voice speed and disables pause edits. `relaxed` uses 0.95× with natural pauses. `compact` uses 1.08× with 320 ms sentence and 450 ms paragraph caps. A private voice can override or add names via `"paces": {"tutorial": {"speed": 1.03, "pause_mode": "limit", "sentence_ms": 420}}`. Named values override that voice’s saved `pauses` and speed. Explicit options win. Multiple speeds still start from one take. CPM is calibrated before optional gap edits, which can change overall words per minute.
+- Specify `--opening-sentences 2 --opening-ms 270` to use the opening setting after the first two sentences only. A saved opening duration stays inactive until the count is supplied. `--protect 2 5` leaves boundaries after sentences 2 and 5 alone. Count sentence endings and blank-line breaks once, excluding the end of the recording. Commas do not trigger edits. Ellipses and gaps of 1.2 seconds or longer are protected. Speech, breaths and rhetorical intent need listening review.
+- `repace` accepts mono or stereo PCM16 WAV and matching script. It writes paced.wav, an MP3 preview, timeline and SRT to a fresh folder. It applies no speed change, synthesis or loudness normalization. Give it the original narration text with punctuation and paragraph breaks. Avoid finished mixes with music. For synthesis, pacing runs after tempo and before encoding or pickup splicing. Pickup changes refer to the replacement clip only.
+- The editor checks actual quiet spans on a 5 ms grid. It preserves both sides and fades only the inner join. It never inserts a pause without a detected quiet span. For best accuracy use local Whisper via `--transcribe`, or for `repace` supply `--transcript FILE` from the exact source. Private voice setting `"auto_align": true` attempts offline transcription automatically when pacing is active. It never downloads a checkpoint. Without ASR, matching uses available measured cue boundaries or conservative acoustic matching when the clause and silence counts agree. Uncertain gaps stay unchanged.
+- In each export's `pacing` record, `changes` lists source and final seconds, `shift_seconds` gives total duration change, and `unresolved` identifies boundaries to check. The automatic route can reuse a matching adjacent transcript. Mapped word times in the output ASR directory are marked `mapped_from_pre_pause_audio`. They follow the sample edits and are not a second independent transcription. For fresh verification, run `check --transcribe` on the new master.
+
 ## Verification
 
 ```sh
